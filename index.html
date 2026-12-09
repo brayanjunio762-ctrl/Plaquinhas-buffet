@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cartões Buffet</title>
+<link href="https://fonts.googleapis.com/css2?family=Crimson+Text:ital,wght@0,600;0,700;1,600&family=Lato:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f5f2ee;--text:#1a1a1a;--muted:#666;--line:#ddd}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Lato',sans-serif;background:var(--bg);color:var(--text);min-height:100vh}
+button,input,select{font:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--text);color:#fff;padding:20px 24px}
+header .k{font-size:11px;letter-spacing:.15em;text-transform:uppercase;opacity:.55;margin-bottom:4px}
+header h1{font-family:'Crimson Text',serif;font-size:26px;font-weight:600}
+</style>
+<header>
+  <div class="k">Buffet</div>
+  <h1>Cartões de Identificação</h1>
+</header>
+
+<style>
+.form{margin:20px 24px 8px;background:#fff;border:1px solid var(--line);border-radius:8px;padding:18px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px}
+.form h2{grid-column:1/-1;font-family:'Crimson Text',serif;font-size:22px;font-weight:700}
+.fields{display:flex;flex-direction:column;gap:12px;min-width:0}
+.fields label{display:flex;flex-direction:column;gap:5px;font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.fields label small{font-weight:400;letter-spacing:0;text-transform:none}
+.fields input,.fields select{padding:10px 12px;border:1.5px solid var(--line);border-radius:6px;background:#fff;color:var(--text);font-size:16px;letter-spacing:0;text-transform:none;font-weight:400;width:100%}
+.fields input:focus,.fields select:focus{outline:none;border-color:var(--text)}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:4px}
+.primary{padding:11px 20px;border-radius:6px;border:none;background:var(--text);color:#fff;font-weight:700;font-size:13px;letter-spacing:.08em;text-transform:uppercase;cursor:pointer}
+.ghost{padding:11px 16px;border-radius:6px;border:1.5px solid var(--line);background:#fff;color:var(--text);font-weight:700;font-size:13px;letter-spacing:.08em;text-transform:uppercase;cursor:pointer}
+.primary:disabled,.ghost:disabled{opacity:.5;cursor:wait}
+.prev{display:flex;flex-direction:column;gap:8px;min-width:0}
+.prev .lbl{font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.prev canvas{width:100%;height:auto;display:block;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.1);border-radius:3px}
+@media (max-width:640px){.form{grid-template-columns:minmax(0,1fr);margin:16px 12px 8px}.prev{order:-1}.form h2{order:-2}}
+</style>
+<section class="form" id="form">
+  <h2 id="formTitle">Novo cartão</h2>
+  <div class="fields">
+    <label>Classificação
+      <select id="fCat">
+        <option>Quentes</option>
+        <option>Frios</option>
+        <option>Sushi</option>
+      </select>
+    </label>
+    <label>Nome do prato
+      <input id="fName" placeholder="Ex.: Croquete" autocomplete="off">
+    </label>
+    <label>Complemento <small>(opcional, aparece em itálico)</small>
+      <input id="fSub" placeholder="Ex.: de salmão" autocomplete="off">
+    </label>
+    <label>Descrição <small>(opcional)</small>
+      <input id="fDesc" placeholder="Ex.: Croquete feito com salmão" autocomplete="off">
+    </label>
+    <div class="actions">
+      <button class="primary" id="saveBtn">Gerar cartão</button>
+      <button class="ghost" id="cancelBtn" hidden>Cancelar</button>
+    </div>
+  </div>
+  <div class="prev">
+    <div class="lbl">Prévia</div>
+    <canvas id="preview" width="680" height="378"></canvas>
+  </div>
+</section>
+
+<style>
+.bar{display:flex;gap:8px;padding:18px 24px 4px;flex-wrap:wrap;align-items:center}
+.fbtn{padding:7px 16px;border-radius:20px;border:1.5px solid #ccc;background:#fff;font-weight:700;font-size:12px;letter-spacing:.1em;text-transform:uppercase;cursor:pointer;color:var(--text)}
+.fbtn.active{background:var(--text);border-color:var(--text);color:#fff}
+.allrow{margin-left:auto;display:flex;gap:8px}
+.status{padding:8px 24px;font-size:14px;color:var(--muted);min-height:30px}
+.status.err{color:#a0302a}
+@media (max-width:640px){.bar{padding:14px 12px 4px}.status{padding:8px 12px}.allrow{margin-left:0;width:100%}.allrow button{flex:1}}
+</style>
+<div class="bar">
+  <button class="fbtn active" data-cat="Todos">Todos</button>
+  <button class="fbtn" data-cat="Quentes">Quentes</button>
+  <button class="fbtn" data-cat="Frios">Frios</button>
+  <button class="fbtn" data-cat="Sushi">Sushi</button>
+  <div class="allrow">
+    <button class="primary" id="allBtn">Imprimir todos</button>
+    <button class="ghost" id="allPdfBtn">PDF de todos</button>
+  </div>
+</div>
+<div class="status" id="status">Carregando cartões…</div>
+
+<style>
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:18px;padding:8px 24px 48px}
+.wrap{display:flex;flex-direction:column;gap:8px;min-width:0}
+.wrap.hidden{display:none}
+.wrap canvas{width:100%;height:auto;display:block;background:#fff;border-radius:3px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.wrap.flash canvas{box-shadow:0 0 0 3px #c9a24a}
+.row{display:flex;gap:6px}
+.dl{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;padding:10px 0;background:#fff;border:1.5px solid var(--text);border-radius:6px;font-weight:700;font-size:12px;letter-spacing:.08em;text-transform:uppercase;cursor:pointer;color:var(--text)}
+.sm{padding:10px 12px;background:#fff;border:1.5px solid var(--line);border-radius:6px;font-weight:700;font-size:11px;letter-spacing:.06em;text-transform:uppercase;cursor:pointer;color:var(--muted)}
+.sm.danger{border-color:#a0302a;color:#a0302a}
+.dl:disabled{opacity:.5;cursor:wait}
+.empty{grid-column:1/-1;color:var(--muted);font-size:14px;padding:20px 0}
+@media (max-width:640px){.grid{padding:8px 12px 40px}}
+</style>
+<div class="grid" id="grid"></div>
+
+<style>
+footer{padding:20px 24px 40px;border-top:1px solid var(--line);display:flex;gap:10px;flex-wrap:wrap;align-items:center;font-size:13px;color:var(--muted)}
+footer p{flex-basis:100%;line-height:1.5}
+#printArea{display:none}
+@page{size:A4;margin:0}
+@media print{
+  body>*:not(#printArea){display:none!important}
+  body{background:#fff}
+  #printArea{display:block}
+  #printArea .sheet{display:block;width:210mm;height:297mm;page-break-after:always;break-after:page}
+  #printArea .sheet:last-child{page-break-after:auto;break-after:auto}
+}
+@media (max-width:640px){footer{padding:20px 12px 40px}}
+</style>
+<footer>
+  <p>A lista fica salva neste navegador. Para levar para outro celular ou computador, salve um backup aqui e abra o arquivo no outro aparelho.</p>
+  <button class="ghost" id="exportBtn">Salvar backup</button>
+  <button class="ghost" id="importBtn">Abrir backup</button>
+  <input type="file" id="importInput" accept=".json,application/json" hidden>
+</footer>
+<div id="printArea"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script>
+const COLORS = { Quentes:'#8a5a00', Frios:'#3f6b4f', Sushi:'#b4533c' };
+const SERIF = '"Crimson Text", Georgia, serif';
+const SANS = 'Lato, Carlito, Arial, sans-serif';
+const CW = 340, CH = 189;          // cartão
+const PW = 794, PH = 1123;         // folha A4 (96 dpi)
+const COL_X = [56, 405];
+const ROW_Y = [89, 288, 487, 686, 885];
+
+/* ---------- desenho do cartão ---------- */
+function wrap(ctx, text, maxW) {
+  const words = text.split(/\s+/).filter(Boolean); const lines = []; let cur = '';
+  for (const w of words) {
+    const t = cur ? cur + ' ' + w : w;
+    if (ctx.measureText(t).width <= maxW || !cur) cur = t; else { lines.push(cur); cur = w; }
+  }
+  if (cur) lines.push(cur);
+  return lines;
+}
+function spaced(ctx, text, cx, y, sp) {
+  const chars = [...text];
+  const w = chars.reduce((a, ch) => a + ctx.measureText(ch).width, 0) + sp * (chars.length - 1);
+  let x = cx - w / 2; ctx.textAlign = 'left';
+  for (const ch of chars) { ctx.fillText(ch, x, y); x += ctx.measureText(ch).width + sp; }
+  ctx.textAlign = 'center';
+}
+function drawCard(ctx, c, x, y) {
+  const col = COLORS[c.cat] || '#444';
+  const name = (c.name || '').trim() || 'Nome do prato';
+  const sub = (c.sub || '').trim(), desc = (c.desc || '').trim();
+  ctx.save();
+  ctx.fillStyle = '#fff'; ctx.fillRect(x, y, CW, CH);
+  ctx.strokeStyle = '#b8b8b8'; ctx.lineWidth = 1;
+  ctx.strokeRect(x + .5, y + .5, CW - 1, CH - 1);       // linha de corte
+  ctx.strokeStyle = col;
+  ctx.strokeRect(x + 7.5, y + 7.5, CW - 15, CH - 15);   // borda na cor da categoria
+
+  const innerH = CH - 14 - 20; let L;
+  for (let s = 1; s >= 0.5; s -= 0.04) {
+    const nameSz = 37 * s, subSz = 23 * s, descSz = 13 * Math.max(s, 0.8);
+    ctx.font = `700 ${nameSz}px ${SERIF}`; const nameL = wrap(ctx, name, 290);
+    ctx.font = `italic 600 ${subSz}px ${SERIF}`; const subL = sub ? wrap(ctx, sub, 290) : [];
+    ctx.font = `400 ${descSz}px ${SANS}`; const descL = desc ? wrap(ctx, desc, 260) : [];
+    const h = 21 + nameL.length * nameSz * 1.02 + (subL.length ? 2 + subL.length * subSz * 1.1 : 0)
+              + 9 + 6 + (descL.length ? 9 + descL.length * descSz * 1.35 : 0);
+    L = { nameSz, subSz, descSz, nameL, subL, descL, h };
+    if (h <= innerH) break;
+  }
+  const cx = x + CW / 2; let yy = y + CH / 2 - L.h / 2;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = col; ctx.font = `700 12px ${SANS}`;
+  spaced(ctx, (c.cat || '').toUpperCase(), cx, yy + 6, 12 * 0.22); yy += 21;
+  ctx.fillStyle = (c.name || '').trim() ? '#1a1a1a' : '#bbb'; ctx.font = `700 ${L.nameSz}px ${SERIF}`;
+  for (const ln of L.nameL) { ctx.fillText(ln, cx, yy + L.nameSz * 0.51); yy += L.nameSz * 1.02; }
+  if (L.subL.length) {
+    yy += 2; ctx.fillStyle = '#444'; ctx.font = `italic 600 ${L.subSz}px ${SERIF}`;
+    for (const ln of L.subL) { ctx.fillText(ln, cx, yy + L.subSz * 0.55); yy += L.subSz * 1.1; }
+  }
+  yy += 9; ctx.fillStyle = col; const oy = yy + 3;
+  ctx.fillRect(cx - 36, oy - .5, 26, 1); ctx.fillRect(cx + 10, oy - .5, 26, 1);
+  ctx.save(); ctx.translate(cx, oy); ctx.rotate(Math.PI / 4); ctx.fillRect(-3, -3, 6, 6); ctx.restore();
+  yy += 6;
+  if (L.descL.length) {
+    yy += 9; ctx.fillStyle = '#333'; ctx.font = `400 ${L.descSz}px ${SANS}`;
+    for (const ln of L.descL) { ctx.fillText(ln, cx, yy + L.descSz * 0.675); yy += L.descSz * 1.35; }
+  }
+  ctx.restore();
+}
+function paintCanvas(cv, c, sc) {
+  cv.width = CW * sc; cv.height = CH * sc;
+  const ctx = cv.getContext('2d'); ctx.setTransform(sc, 0, 0, sc, 0, 0); drawCard(ctx, c, 0, 0);
+}
+function sheetCanvas(c, scale) {
+  const cv = document.createElement('canvas'); cv.width = PW * scale; cv.height = PH * scale;
+  const ctx = cv.getContext('2d'); ctx.scale(scale, scale);
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, PW, PH);
+  for (let j = 0; j < 10; j++) drawCard(ctx, c, COL_X[j % 2], ROW_Y[Math.floor(j / 2)]);
+  return cv;
+}
+function buildPDF(list) {
+  const { jsPDF } = window.jspdf;
+  const pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' });
+  list.forEach((c, i) => {
+    if (i) pdf.addPage();
+    pdf.addImage(sheetCanvas(c, 3).toDataURL('image/jpeg', 0.93), 'JPEG', 0, 0, 210, 297);
+  });
+  return pdf.output('blob');
+}
+async function fontsReady() {
+  try { await Promise.all([
+    document.fonts.load(`700 37px ${SERIF}`), document.fonts.load(`italic 600 23px ${SERIF}`),
+    document.fonts.load(`700 12px ${SANS}`), document.fonts.load(`400 13px ${SANS}`)]); } catch (e) {}
+}
+function fileSlug(t) {
+  return t.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '') || 'cartao';
+}
+
+/* ---------- mensagens ---------- */
+const statusEl = document.getElementById('status');
+function say(msg, err) { statusEl.textContent = msg; statusEl.classList.toggle('err', !!err); }
+
+/* ---------- download e impressão ---------- */
+function saveBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href = url; a.download = filename;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+async function downloadPDF(list, filename) {
+  if (!list.length) { say('Nenhum cartão para baixar.', true); return; }
+  say(list.length === 1 ? 'Gerando a folha de ' + list[0].name + '…' : 'Gerando PDF com ' + list.length + ' folhas…');
+  await fontsReady();
+  try { saveBlob(buildPDF(list), filename); say('PDF baixado: ' + filename + '. Imprima em A4, escala 100%.'); }
+  catch (e) { say('Erro ao gerar o PDF.', true); }
+}
+async function printSheets(list) {
+  if (!list.length) { say('Nenhum cartão para imprimir.', true); return; }
+  say('Preparando a folha…');
+  await fontsReady();
+  const area = document.getElementById('printArea');
+  area.textContent = '';
+  for (const c of list) {
+    const img = new Image();
+    img.src = sheetCanvas(c, 3).toDataURL('image/png');
+    img.className = 'sheet';
+    area.appendChild(img);
+  }
+  await Promise.all([...area.images].map(i => i.decode ? i.decode().catch(() => {}) : null));
+  say('Na janela de impressão: papel A4, margens “nenhuma”, escala 100%.');
+  window.print();
+}
+
+/* ---------- dados ---------- */
+let cards = [];          // [{id, cat, name, sub, desc, order}]
+let db = null, col = null, loaded = false;
+let editingId = null, flashId = null, curCat = 'Todos';
+
+function sorted() { return cards.slice().sort((a, b) => (a.order || 0) - (b.order || 0)); }
+
+/* ---------- formulário ---------- */
+const fCat = document.getElementById('fCat'), fName = document.getElementById('fName');
+const fSub = document.getElementById('fSub'), fDesc = document.getElementById('fDesc');
+const saveBtn = document.getElementById('saveBtn'), cancelBtn = document.getElementById('cancelBtn');
+const preview = document.getElementById('preview');
+function formCard() { return { cat: fCat.value, name: fName.value.trim(), sub: fSub.value.trim(), desc: fDesc.value.trim() }; }
+function drawPreview() { paintCanvas(preview, formCard(), 2); }
+[fCat, fName, fSub, fDesc].forEach(el => el.addEventListener('input', drawPreview));
+function resetForm() {
+  editingId = null; fName.value = ''; fSub.value = ''; fDesc.value = '';
+  document.getElementById('formTitle').textContent = 'Novo cartão';
+  saveBtn.textContent = 'Gerar cartão'; cancelBtn.hidden = true; drawPreview();
+}
+cancelBtn.addEventListener('click', resetForm);
+
+saveBtn.addEventListener('click', async () => {
+  const c = formCard();
+  if (!c.name) { say('Escreva o nome do prato.', true); fName.focus(); return; }
+  saveBtn.disabled = true;
+  const id = editingId || ('c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6));
+  const prev = cards.find(x => x.id === id);
+  const data = { cat: c.cat, name: c.name, sub: c.sub, desc: c.desc, order: prev ? prev.order : Date.now() };
+  flashId = id;
+  if (prev) Object.assign(prev, data); else cards.push({ id, ...data });
+  persist();
+  say(editingId ? 'Cartão atualizado.' : 'Cartão gerado. Toque em “Imprimir” nele para a folha com 10 cópias.');
+  resetForm();
+  renderGrid();
+  saveBtn.disabled = false;
+});
+
+function startEdit(c) {
+  editingId = c.id; fCat.value = c.cat; fName.value = c.name; fSub.value = c.sub || ''; fDesc.value = c.desc || '';
+  document.getElementById('formTitle').textContent = 'Editar cartão';
+  saveBtn.textContent = 'Salvar alterações'; cancelBtn.hidden = false; drawPreview();
+  document.getElementById('form').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+async function removeCard(c) {
+  cards = cards.filter(x => x.id !== c.id); persist(); renderGrid();
+  if (editingId === c.id) resetForm();
+  say('Cartão “' + c.name + '” excluído.');
+}
+
+/* ---------- grade ---------- */
+const grid = document.getElementById('grid');
+function renderGrid() {
+  grid.textContent = '';
+  const list = sorted();
+  if (!list.length) {
+    const p = document.createElement('div'); p.className = 'empty';
+    p.textContent = loaded ? 'Nenhum cartão ainda. Use o formulário acima para gerar o primeiro.' : '';
+    grid.appendChild(p); return;
+  }
+  for (const c of list) {
+    const w = document.createElement('div'); w.className = 'wrap'; w.dataset.cat = c.cat;
+    if (c.id === flashId) w.classList.add('flash');
+    const cv = document.createElement('canvas'); paintCanvas(cv, c, 2);
+    const row = document.createElement('div'); row.className = 'row';
+    const dl = document.createElement('button'); dl.className = 'dl';
+    dl.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>';
+    const t = document.createElement('span'); t.textContent = 'Imprimir'; dl.appendChild(t);
+    dl.addEventListener('click', async () => { dl.disabled = true; await printSheets([c]); dl.disabled = false; });
+    const pdfB = document.createElement('button'); pdfB.className = 'sm'; pdfB.textContent = 'PDF';
+    pdfB.addEventListener('click', () => downloadPDF([c], 'Cartao_' + fileSlug(c.name + (c.sub ? ' ' + c.sub : '')) + '.pdf'));
+    const ed = document.createElement('button'); ed.className = 'sm'; ed.textContent = 'Editar';
+    ed.addEventListener('click', () => startEdit(c));
+    const del = document.createElement('button'); del.className = 'sm'; del.textContent = 'Excluir';
+    let armed = null;
+    del.addEventListener('click', () => {
+      if (armed) { clearTimeout(armed); armed = null; removeCard(c); return; }
+      del.textContent = 'Confirmar?'; del.classList.add('danger');
+      armed = setTimeout(() => { armed = null; del.textContent = 'Excluir'; del.classList.remove('danger'); }, 3000);
+    });
+    row.append(dl, pdfB, ed, del);
+    w.append(cv, row); grid.appendChild(w);
+  }
+  applyFilter();
+  if (flashId) {
+    const el = grid.querySelector('.flash');
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setTimeout(() => { flashId = null; grid.querySelectorAll('.flash').forEach(e => e.classList.remove('flash')); }, 2500);
+  }
+}
+function applyFilter() {
+  grid.querySelectorAll('.wrap').forEach(w => w.classList.toggle('hidden', curCat !== 'Todos' && w.dataset.cat !== curCat));
+}
+document.querySelectorAll('.fbtn').forEach(btn => btn.addEventListener('click', () => {
+  document.querySelectorAll('.fbtn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active'); curCat = btn.dataset.cat; applyFilter();
+}));
+function visibleList() { return sorted().filter(c => curCat === 'Todos' || c.cat === curCat); }
+document.getElementById('allBtn').addEventListener('click', async ev => {
+  const b = ev.currentTarget; b.disabled = true; await printSheets(visibleList()); b.disabled = false;
+});
+document.getElementById('allPdfBtn').addEventListener('click', () =>
+  downloadPDF(visibleList(), curCat === 'Todos' ? 'Cartoes_buffet_todos.pdf' : 'Cartoes_buffet_' + curCat + '.pdf'));
+
+/* ---------- armazenamento no navegador ---------- */
+const KEY = 'cartoes-buffet-v1';
+const DEFAULTS = [
+  ["Quentes","Guioza","","Pastel japonês grelhado, recheado com carne suína e legumes"],
+  ["Quentes","Shimeji","","Cogumelo shimeji salteado na manteiga com shoyu e cebolinha"],
+  ["Quentes","Yakilamen","","Macarrão lámen salteado com legumes e shoyu"],
+  ["Quentes","Yakimeshi","","Gohan frito com legumes, ovo e shoyu"],
+  ["Frios","Ceviche","","Ceviche misto com leite de tigre, coentro e pimenta"],
+  ["Quentes","Missoshiro","","Caldo à base de miso"],
+  ["Quentes","Gohan","","Arroz japonês cozido no vapor"],
+  ["Quentes","Tofu","","Queijo de soja macio"],
+  ["Frios","Canapé","com tartar de salmão","Canapé coberto com tartar de salmão"],
+  ["Frios","Salada de pepino","com crispi","Salada de pepino finalizada com crispi"],
+  ["Quentes","Croquete","de salmão","Croquete feito com salmão"],
+  ["Quentes","Mix de legumes","cozidos no vapor","Legumes variados cozidos no vapor"],
+  ["Frios","Frutas da estação","","Seleção de frutas frescas da estação"],
+  ["Quentes","Salmão","em crosta de gergelim com molho tarê","Filé de salmão grelhado com crosta de gergelim e molho tarê"]
+].map(([cat, name, sub, desc], i) => ({ id: 'd' + (i + 1), cat, name, sub, desc, order: i + 1 }));
+
+function persist() {
+  try { localStorage.setItem(KEY, JSON.stringify(cards)); }
+  catch (e) { say('Não consegui salvar neste navegador. Use “Salvar backup” para não perder a lista.', true); }
+}
+function loadLocal() {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (raw) { const v = JSON.parse(raw); if (Array.isArray(v)) return v; }
+  } catch (e) {}
+  return DEFAULTS.map(c => ({ ...c }));
+}
+function clean(list) {
+  return list.filter(c => c && typeof c.name === 'string' && c.name.trim()).map((c, i) => ({
+    id: String(c.id || ('i' + Date.now().toString(36) + i)),
+    cat: COLORS[c.cat] ? c.cat : 'Quentes',
+    name: String(c.name).trim(), sub: String(c.sub || '').trim(), desc: String(c.desc || '').trim(),
+    order: Number(c.order) || (Date.now() + i)
+  }));
+}
+
+document.getElementById('exportBtn').addEventListener('click', () => {
+  saveBlob(new Blob([JSON.stringify(sorted(), null, 2)], { type: 'application/json' }), 'cartoes_buffet_backup.json');
+  say('Backup salvo. Para usar em outro aparelho, abra o site lá e toque em “Abrir backup”.');
+});
+const importInput = document.getElementById('importInput');
+document.getElementById('importBtn').addEventListener('click', () => importInput.click());
+importInput.addEventListener('change', async () => {
+  const f = importInput.files[0]; importInput.value = '';
+  if (!f) return;
+  try {
+    const list = clean(JSON.parse(await f.text()));
+    if (!list.length) throw new Error('vazio');
+    cards = list; persist(); renderGrid();
+    say('Lista carregada do backup: ' + list.length + ' cartões.');
+  } catch (e) { say('Esse arquivo não é um backup de cartões válido.', true); }
+});
+
+cards = clean(loadLocal()); loaded = true;
+drawPreview(); renderGrid();
+say('Preencha o formulário e toque em “Gerar cartão”. Em cada cartão, “Imprimir” abre uma folha A4 com 10 cópias.');
+fontsReady().then(() => { drawPreview(); renderGrid(); });
+</script>
+</body>
+</html>
