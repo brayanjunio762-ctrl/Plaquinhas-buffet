@@ -112,14 +112,39 @@ header h1{font-family:'Crimson Text',serif;font-size:26px;font-weight:600}
 <style>
 footer{padding:20px 24px 40px;border-top:1px solid var(--line);display:flex;gap:10px;flex-wrap:wrap;align-items:center;font-size:13px;color:var(--muted)}
 footer p{flex-basis:100%;line-height:1.5}
-#printArea{display:none}
+#sheetView{display:none}
+body.sheet-open>*:not(#sheetView){display:none!important}
+body.sheet-open{background:#6b6b6b}
+body.sheet-open #sheetView{display:block}
+.sv-bar{position:sticky;top:0;z-index:2;background:var(--text);color:#fff;padding:10px 12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.sv-bar .ttl{flex:1;min-width:120px;font-size:14px;font-weight:700}
+.sv-bar button{padding:10px 14px;border-radius:6px;border:1.5px solid #fff;background:transparent;color:#fff;font-weight:700;font-size:13px;letter-spacing:.06em;text-transform:uppercase;cursor:pointer}
+.sv-bar .go{background:#fff;color:var(--text)}
+.sv-mode{display:flex;gap:6px;width:100%}
+.sv-mode[hidden]{display:none}
+.sv-mode button{flex:1;padding:8px 10px;font-size:11px;border-color:#888;color:#ccc}
+.sv-mode button.on{border-color:#fff;color:#fff;background:#333}
+.sv-hint{color:#eee;font-size:12px;padding:8px 12px;text-align:center}
+.sv-pages{padding:8px 0 40px;display:flex;flex-direction:column;align-items:center;gap:14px}
+.sv-slot{position:relative;overflow:hidden;box-shadow:0 2px 10px rgba(0,0,0,.35)}
+.sheet{position:absolute;left:0;top:0;width:794px;height:1123px;background:#fff;transform-origin:0 0}
+.pc{position:absolute;width:340px;height:189px;border:1px solid #b8b8b8;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+.pc .in{position:absolute;left:7px;top:7px;right:7px;bottom:7px;border:1px solid var(--c)}
+.pc .ct{font:700 12px/12px Lato,Carlito,Arial,sans-serif;letter-spacing:.22em;margin-right:-.22em;color:var(--c);margin-bottom:9px}
+.pc .nm{font-family:"Crimson Text",Georgia,serif;font-weight:700;color:#1a1a1a;white-space:nowrap}
+.pc .sb{font-family:"Crimson Text",Georgia,serif;font-weight:600;font-style:italic;color:#444;white-space:nowrap}
+.pc .or{display:flex;align-items:center;gap:7px;margin-top:9px;height:6px}
+.pc .or i{display:block;width:26px;height:1px;background:var(--c)}
+.pc .or b{display:block;width:6px;height:6px;background:var(--c);transform:rotate(45deg)}
+.pc .ds{font-family:Lato,Carlito,Arial,sans-serif;color:#333;white-space:nowrap;margin-top:9px}
 @page{size:A4;margin:0}
 @media print{
-  body>*:not(#printArea){display:none!important}
-  body{background:#fff}
-  #printArea{display:block}
-  #printArea .sheet{display:block;width:210mm;height:297mm;page-break-after:always;break-after:page}
-  #printArea .sheet:last-child{page-break-after:auto;break-after:auto}
+  body.sheet-open{background:#fff}
+  .sv-bar,.sv-hint{display:none!important}
+  .sv-pages{padding:0;gap:0;display:block}
+  .sv-slot{width:210mm!important;height:297mm!important;box-shadow:none;page-break-after:always;break-after:page;overflow:hidden}
+  .sv-slot:last-child{page-break-after:auto;break-after:auto}
+  .sheet{transform:none!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
 @media (max-width:640px){footer{padding:20px 12px 40px}}
 </style>
@@ -129,9 +154,21 @@ footer p{flex-basis:100%;line-height:1.5}
   <button class="ghost" id="importBtn">Abrir backup</button>
   <input type="file" id="importInput" accept=".json,application/json" hidden>
 </footer>
-<div id="printArea"></div>
+<div id="sheetView">
+  <div class="sv-bar">
+    <button id="svBack">‹ Voltar</button>
+    <div class="ttl" id="svTitle"></div>
+    <button class="go" id="svPrint">Imprimir</button>
+    <div class="sv-mode" id="svMode" hidden>
+      <button data-m="10" class="on">10 iguais por folha</button>
+      <button data-m="1">1 de cada (folha mista)</button>
+    </div>
+  </div>
+  <div class="sv-hint">Na impressão: papel A4, margens “nenhuma”, escala 100%.</div>
+  <div class="sv-pages" id="svPages"></div>
+</div>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script>
 const COLORS = { Quentes:'#8a5a00', Frios:'#3f6b4f', Sushi:'#b4533c' };
 const SERIF = '"Crimson Text", Georgia, serif';
@@ -244,25 +281,95 @@ async function downloadPDF(list, filename) {
   if (!list.length) { say('Nenhum cartão para baixar.', true); return; }
   say(list.length === 1 ? 'Gerando a folha de ' + list[0].name + '…' : 'Gerando PDF com ' + list.length + ' folhas…');
   await fontsReady();
+  if (!window.jspdf) { say('Ainda carregando o gerador de PDF. Tente de novo em alguns segundos.', true); return; }
   try { saveBlob(buildPDF(list), filename); say('PDF baixado: ' + filename + '. Imprima em A4, escala 100%.'); }
   catch (e) { say('Erro ao gerar o PDF.', true); }
 }
-async function printSheets(list) {
-  if (!list.length) { say('Nenhum cartão para imprimir.', true); return; }
-  say('Preparando a folha…');
-  await fontsReady();
-  const area = document.getElementById('printArea');
-  area.textContent = '';
-  for (const c of list) {
-    const img = new Image();
-    img.src = sheetCanvas(c, 3).toDataURL('image/png');
-    img.className = 'sheet';
-    area.appendChild(img);
+/* ---------- folha de impressão em HTML (rápida) ---------- */
+const mctx = document.createElement('canvas').getContext('2d');
+function layoutCard(c) {
+  const name = (c.name || '').trim() || 'Nome do prato';
+  const sub = (c.sub || '').trim(), desc = (c.desc || '').trim();
+  const innerH = CH - 14 - 20; let L;
+  for (let s = 1; s >= 0.5; s -= 0.04) {
+    const nameSz = 37 * s, subSz = 23 * s, descSz = 13 * Math.max(s, 0.8);
+    mctx.font = `700 ${nameSz}px ${SERIF}`; const nameL = wrap(mctx, name, 290);
+    mctx.font = `italic 600 ${subSz}px ${SERIF}`; const subL = sub ? wrap(mctx, sub, 290) : [];
+    mctx.font = `400 ${descSz}px ${SANS}`; const descL = desc ? wrap(mctx, desc, 260) : [];
+    const h = 21 + nameL.length * nameSz * 1.02 + (subL.length ? 2 + subL.length * subSz * 1.1 : 0)
+              + 9 + 6 + (descL.length ? 9 + descL.length * descSz * 1.35 : 0);
+    L = { nameSz, subSz, descSz, nameL, subL, descL };
+    if (h <= innerH) break;
   }
-  await Promise.all([...area.images].map(i => i.decode ? i.decode().catch(() => {}) : null));
-  say('Na janela de impressão: papel A4, margens “nenhuma”, escala 100%.');
-  window.print();
+  return L;
 }
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+function cardNode(c, L, x, y) {
+  const d = el('div', 'pc'); d.style.left = x + 'px'; d.style.top = y + 'px';
+  d.style.setProperty('--c', COLORS[c.cat] || '#444');
+  d.appendChild(el('div', 'in'));
+  d.appendChild(el('div', 'ct', (c.cat || '').toUpperCase()));
+  L.nameL.forEach(t => { const n = el('div', 'nm', t); n.style.fontSize = L.nameSz + 'px'; n.style.lineHeight = (L.nameSz * 1.02) + 'px'; d.appendChild(n); });
+  L.subL.forEach((t, i) => { const n = el('div', 'sb', t); n.style.fontSize = L.subSz + 'px'; n.style.lineHeight = (L.subSz * 1.1) + 'px'; if (!i) n.style.marginTop = '2px'; d.appendChild(n); });
+  const o = el('div', 'or'); o.append(el('i'), el('b'), el('i')); d.appendChild(o);
+  L.descL.forEach((t, i) => { const n = el('div', 'ds', t); n.style.fontSize = L.descSz + 'px'; n.style.lineHeight = (L.descSz * 1.35) + 'px'; if (i) n.style.marginTop = '0'; d.appendChild(n); });
+  return d;
+}
+// cada folha = lista de 10 (ou menos) cartões
+function buildSheets(list, mode) {
+  const sheets = [];
+  if (mode === '1') { for (let i = 0; i < list.length; i += 10) sheets.push(list.slice(i, i + 10)); }
+  else list.forEach(c => sheets.push(Array(10).fill(c)));
+  return sheets;
+}
+const svPages = document.getElementById('svPages');
+let svList = [], svMode = '10', svScroll = 0;
+function fitSheets() {
+  const w = Math.min(window.innerWidth - 24, PW), s = w / PW;
+  svPages.querySelectorAll('.sv-slot').forEach(slot => {
+    slot.style.width = w + 'px'; slot.style.height = (PH * s) + 'px';
+    slot.firstChild.style.transform = 'scale(' + s + ')';
+  });
+}
+function renderSheets() {
+  svPages.textContent = '';
+  const cache = new Map();
+  for (const sheetCards of buildSheets(svList, svMode)) {
+    const slot = el('div', 'sv-slot'), sh = el('div', 'sheet');
+    sheetCards.forEach((c, j) => {
+      if (!cache.has(c)) cache.set(c, layoutCard(c));
+      sh.appendChild(cardNode(c, cache.get(c), COL_X[j % 2], ROW_Y[Math.floor(j / 2)]));
+    });
+    slot.appendChild(sh); svPages.appendChild(slot);
+  }
+  const n = svPages.children.length;
+  document.getElementById('svTitle').textContent = svList.length === 1
+    ? svList[0].name + ' · 10 cópias'
+    : svList.length + ' cartões · ' + n + (n === 1 ? ' folha' : ' folhas');
+  fitSheets();
+}
+function openSheets(list) {
+  if (!list.length) { say('Nenhum cartão para imprimir.', true); return; }
+  svList = list;
+  document.getElementById('svMode').hidden = list.length < 2;
+  svScroll = window.scrollY;
+  document.body.classList.add('sheet-open');
+  renderSheets();
+  window.scrollTo(0, 0);
+  fontsReady().then(() => { if (document.body.classList.contains('sheet-open')) renderSheets(); });
+}
+function closeSheets() {
+  document.body.classList.remove('sheet-open'); svPages.textContent = '';
+  window.scrollTo(0, svScroll);
+}
+document.getElementById('svBack').addEventListener('click', closeSheets);
+document.getElementById('svPrint').addEventListener('click', () => window.print());
+document.querySelectorAll('#svMode button').forEach(b => b.addEventListener('click', () => {
+  svMode = b.dataset.m;
+  document.querySelectorAll('#svMode button').forEach(x => x.classList.toggle('on', x === b));
+  renderSheets();
+}));
+window.addEventListener('resize', () => { if (document.body.classList.contains('sheet-open')) fitSheets(); });
 
 /* ---------- dados ---------- */
 let cards = [];          // [{id, cat, name, sub, desc, order}]
@@ -333,7 +440,7 @@ function renderGrid() {
     const dl = document.createElement('button'); dl.className = 'dl';
     dl.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>';
     const t = document.createElement('span'); t.textContent = 'Imprimir'; dl.appendChild(t);
-    dl.addEventListener('click', async () => { dl.disabled = true; await printSheets([c]); dl.disabled = false; });
+    dl.addEventListener('click', () => openSheets([c]));
     const pdfB = document.createElement('button'); pdfB.className = 'sm'; pdfB.textContent = 'PDF';
     pdfB.addEventListener('click', () => downloadPDF([c], 'Cartao_' + fileSlug(c.name + (c.sub ? ' ' + c.sub : '')) + '.pdf'));
     const ed = document.createElement('button'); ed.className = 'sm'; ed.textContent = 'Editar';
@@ -364,7 +471,7 @@ document.querySelectorAll('.fbtn').forEach(btn => btn.addEventListener('click', 
 }));
 function visibleList() { return sorted().filter(c => curCat === 'Todos' || c.cat === curCat); }
 document.getElementById('allBtn').addEventListener('click', async ev => {
-  const b = ev.currentTarget; b.disabled = true; await printSheets(visibleList()); b.disabled = false;
+  openSheets(visibleList());
 });
 document.getElementById('allPdfBtn').addEventListener('click', () =>
   downloadPDF(visibleList(), curCat === 'Todos' ? 'Cartoes_buffet_todos.pdf' : 'Cartoes_buffet_' + curCat + '.pdf'));
@@ -427,7 +534,7 @@ importInput.addEventListener('change', async () => {
 
 cards = clean(loadLocal()); loaded = true;
 drawPreview(); renderGrid();
-say('Preencha o formulário e toque em “Gerar cartão”. Em cada cartão, “Imprimir” abre uma folha A4 com 10 cópias.');
+say('Preencha o formulário e toque em “Gerar cartão”. Em cada cartão, “Imprimir” mostra a folha A4 com 10 cópias.');
 fontsReady().then(() => { drawPreview(); renderGrid(); });
 </script>
 </body>
