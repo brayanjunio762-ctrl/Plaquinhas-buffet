@@ -121,7 +121,13 @@ body.sheet-open #sheetView{display:block}
 .sv-bar button{padding:10px 14px;border-radius:6px;border:1.5px solid #fff;background:transparent;color:#fff;font-weight:700;font-size:13px;letter-spacing:.06em;text-transform:uppercase;cursor:pointer}
 .sv-bar .go{background:#fff;color:var(--text)}
 .sv-mode{display:flex;gap:6px;width:100%}
-.sv-mode[hidden]{display:none}
+.sv-mode[hidden],.sv-qty[hidden]{display:none}
+.sv-qty{display:flex;gap:6px;width:100%;align-items:center}
+.sv-qty .lb{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#ccc;margin-right:2px}
+.sv-qty .st{width:40px;padding:8px 0;font-size:16px}
+.sv-qty .n{min-width:34px;text-align:center;font-size:18px;font-weight:700}
+.sv-qty .full{flex:1;padding:8px 10px;font-size:11px;border-color:#888;color:#ccc}
+.sv-qty .full.on{border-color:#fff;color:#fff;background:#333}
 .sv-mode button{flex:1;padding:8px 10px;font-size:11px;border-color:#888;color:#ccc}
 .sv-mode button.on{border-color:#fff;color:#fff;background:#333}
 .sv-hint{color:#eee;font-size:12px;padding:8px 12px;text-align:center}
@@ -159,6 +165,13 @@ body.sheet-open #sheetView{display:block}
     <button id="svBack">‹ Voltar</button>
     <div class="ttl" id="svTitle"></div>
     <button class="go" id="svPrint">Imprimir</button>
+    <div class="sv-qty" id="svQty" hidden>
+      <span class="lb">Quantidade</span>
+      <button class="st" id="qMinus" aria-label="Menos">−</button>
+      <span class="n" id="qNum">10</span>
+      <button class="st" id="qPlus" aria-label="Mais">+</button>
+      <button class="full on" id="qFull">Folha inteira</button>
+    </div>
     <div class="sv-mode" id="svMode" hidden>
       <button data-m="10" class="on">10 iguais por folha</button>
       <button data-m="1">1 de cada (folha mista)</button>
@@ -319,11 +332,12 @@ function cardNode(c, L, x, y) {
 function buildSheets(list, mode) {
   const sheets = [];
   if (mode === '1') { for (let i = 0; i < list.length; i += 10) sheets.push(list.slice(i, i + 10)); }
+  else if (list.length === 1) sheets.push(Array(svQty).fill(list[0]));
   else list.forEach(c => sheets.push(Array(10).fill(c)));
   return sheets;
 }
 const svPages = document.getElementById('svPages');
-let svList = [], svMode = '10', svScroll = 0;
+let svList = [], svMode = '10', svScroll = 0, svQty = 10;
 function fitSheets() {
   const w = Math.min(window.innerWidth - 24, PW), s = w / PW;
   svPages.querySelectorAll('.sv-slot').forEach(slot => {
@@ -344,7 +358,7 @@ function renderSheets() {
   }
   const n = svPages.children.length;
   document.getElementById('svTitle').textContent = svList.length === 1
-    ? svList[0].name + ' · 10 cópias'
+    ? svList[0].name + ' · ' + svQty + (svQty === 1 ? ' cartão' : ' cartões')
     : svList.length + ' cartões · ' + n + (n === 1 ? ' folha' : ' folhas');
   fitSheets();
 }
@@ -352,6 +366,8 @@ function openSheets(list) {
   if (!list.length) { say('Nenhum cartão para imprimir.', true); return; }
   svList = list;
   document.getElementById('svMode').hidden = list.length < 2;
+  document.getElementById('svQty').hidden = list.length !== 1;
+  setQty(10, false);
   svScroll = window.scrollY;
   document.body.classList.add('sheet-open');
   renderSheets();
@@ -362,6 +378,17 @@ function closeSheets() {
   document.body.classList.remove('sheet-open'); svPages.textContent = '';
   window.scrollTo(0, svScroll);
 }
+function setQty(n, redraw = true) {
+  svQty = Math.max(1, Math.min(10, n));
+  document.getElementById('qNum').textContent = svQty;
+  document.getElementById('qFull').classList.toggle('on', svQty === 10);
+  document.getElementById('qMinus').disabled = svQty === 1;
+  document.getElementById('qPlus').disabled = svQty === 10;
+  if (redraw) renderSheets();
+}
+document.getElementById('qMinus').addEventListener('click', () => setQty(svQty - 1));
+document.getElementById('qPlus').addEventListener('click', () => setQty(svQty + 1));
+document.getElementById('qFull').addEventListener('click', () => setQty(10));
 document.getElementById('svBack').addEventListener('click', closeSheets);
 document.getElementById('svPrint').addEventListener('click', () => window.print());
 document.querySelectorAll('#svMode button').forEach(b => b.addEventListener('click', () => {
