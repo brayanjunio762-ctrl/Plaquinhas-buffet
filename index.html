@@ -40,18 +40,46 @@ header h1{font-family:'Crimson Text',serif;font-size:26px;font-weight:600}
 .prev{display:flex;flex-direction:column;gap:8px;min-width:0}
 .prev .lbl{font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
 .prev canvas{width:100%;height:auto;display:block;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.1);border-radius:3px}
+.catrow{display:flex;gap:8px;align-items:stretch}
+.catrow select{flex:1;min-width:0}
+.catbtn{padding:0 12px;border-radius:6px;border:1.5px solid var(--line);background:#fff;font-weight:700;font-size:12px;letter-spacing:.04em;cursor:pointer;color:var(--text);white-space:nowrap}
+.cats{border:1.5px solid var(--line);border-radius:8px;padding:12px;display:flex;flex-direction:column;gap:10px;background:#faf8f5}
+.cats[hidden]{display:none}
+.cats h3{font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.cat-item{display:flex;gap:8px;align-items:center}
+.cat-item input[type=color]{width:40px;height:40px;padding:2px;border:1.5px solid var(--line);border-radius:6px;background:#fff;flex:none;cursor:pointer}
+.cat-item input[type=text]{flex:1;min-width:0;padding:9px 10px;border:1.5px solid var(--line);border-radius:6px;font-size:16px;background:#fff}
+.cat-item .x{padding:9px 10px;border-radius:6px;border:1.5px solid var(--line);background:#fff;color:#a0302a;font-weight:700;font-size:11px;text-transform:uppercase;cursor:pointer;flex:none}
+.cat-item .x.armed{border-color:#a0302a}
+.newcat{border-top:1px solid var(--line);padding-top:10px;display:flex;flex-direction:column;gap:8px}
+.swatches{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.sw{width:30px;height:30px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1.5px var(--line);cursor:pointer;padding:0}
+.sw.on{box-shadow:0 0 0 2.5px var(--text)}
+.swatches input[type=color]{width:34px;height:34px;padding:1px;border:1.5px solid var(--line);border-radius:50%;background:#fff;cursor:pointer}
+.swatches small{font-size:11px;color:var(--muted)}
 @media (max-width:640px){.form{grid-template-columns:minmax(0,1fr);margin:16px 12px 8px}.prev{order:-1}.form h2{order:-2}}
 </style>
 <section class="form" id="form">
   <h2 id="formTitle">Novo cartão</h2>
   <div class="fields">
-    <label>Classificação
-      <select id="fCat">
-        <option>Quentes</option>
-        <option>Frios</option>
-        <option>Sushi</option>
-      </select>
-    </label>
+    <label for="fCat">Classificação</label>
+    <div class="catrow" style="margin-top:-7px">
+      <select id="fCat"></select>
+      <button class="catbtn" id="catToggle" type="button">+ Nova / editar</button>
+    </div>
+    <div class="cats" id="catPanel" hidden>
+      <h3>Classificações</h3>
+      <div id="catList"></div>
+      <div class="newcat">
+        <h3>Nova classificação</h3>
+        <div class="cat-item"><input type="text" id="ncName" placeholder="Ex.: Vegetais" autocomplete="off" maxlength="30"></div>
+        <div class="swatches" id="ncSwatches"></div>
+        <div class="actions" style="margin-top:0">
+          <button class="primary" id="ncAdd" type="button">Adicionar</button>
+          <button class="ghost" id="catClose" type="button">Fechar</button>
+        </div>
+      </div>
+    </div>
     <label>Nome do prato
       <input id="fName" placeholder="Ex.: Croquete" autocomplete="off">
     </label>
@@ -82,10 +110,7 @@ header h1{font-family:'Crimson Text',serif;font-size:26px;font-weight:600}
 @media (max-width:640px){.bar{padding:14px 12px 4px}.status{padding:8px 12px}.allrow{margin-left:0;width:100%}.allrow button{flex:1}}
 </style>
 <div class="bar">
-  <button class="fbtn active" data-cat="Todos">Todos</button>
-  <button class="fbtn" data-cat="Quentes">Quentes</button>
-  <button class="fbtn" data-cat="Frios">Frios</button>
-  <button class="fbtn" data-cat="Sushi">Sushi</button>
+  <div id="filters" style="display:contents"></div>
   <div class="allrow">
     <button class="primary" id="allBtn">Imprimir todos</button>
     <button class="ghost" id="allPdfBtn">PDF de todos</button>
@@ -183,7 +208,8 @@ body.sheet-open #sheetView{display:block}
 
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script>
-const COLORS = { Quentes:'#8a5a00', Frios:'#3f6b4f', Sushi:'#b4533c' };
+const COLORS = {};          // nome da classificação -> cor (preenchido por syncCats)
+let cats = [];             // [{name, color}]
 const SERIF = '"Crimson Text", Georgia, serif';
 const SANS = 'Lato, Carlito, Arial, sans-serif';
 const CW = 340, CH = 189;          // cartão
@@ -492,10 +518,16 @@ function renderGrid() {
 function applyFilter() {
   grid.querySelectorAll('.wrap').forEach(w => w.classList.toggle('hidden', curCat !== 'Todos' && w.dataset.cat !== curCat));
 }
-document.querySelectorAll('.fbtn').forEach(btn => btn.addEventListener('click', () => {
-  document.querySelectorAll('.fbtn').forEach(b => b.classList.remove('active'));
-  btn.classList.add('active'); curCat = btn.dataset.cat; applyFilter();
-}));
+function renderFilters() {
+  const box = document.getElementById('filters'); box.textContent = '';
+  if (curCat !== 'Todos' && !COLORS[curCat]) curCat = 'Todos';
+  ['Todos', ...cats.map(c => c.name)].forEach(name => {
+    const b = document.createElement('button'); b.className = 'fbtn' + (name === curCat ? ' active' : '');
+    b.textContent = name; b.dataset.cat = name;
+    b.addEventListener('click', () => { curCat = name; renderFilters(); applyFilter(); });
+    box.appendChild(b);
+  });
+}
 function visibleList() { return sorted().filter(c => curCat === 'Todos' || c.cat === curCat); }
 document.getElementById('allBtn').addEventListener('click', async ev => {
   openSheets(visibleList());
@@ -505,6 +537,9 @@ document.getElementById('allPdfBtn').addEventListener('click', () =>
 
 /* ---------- armazenamento no navegador ---------- */
 const KEY = 'cartoes-buffet-v1';
+const KEY_CATS = 'cartoes-buffet-cats-v1';
+const DEFAULT_CATS = [{ name: 'Quentes', color: '#8a5a00' }, { name: 'Frios', color: '#3f6b4f' }, { name: 'Sushi', color: '#b4533c' }];
+const PRESETS = ['#8a5a00', '#3f6b4f', '#b4533c', '#2f5d8a', '#6b4c9a', '#9a3d5c', '#4a7a2c', '#3d7a7a', '#b07d1a', '#555555'];
 const DEFAULTS = [
   ["Quentes","Guioza","","Pastel japonês grelhado, recheado com carne suína e legumes"],
   ["Quentes","Shimeji","","Cogumelo shimeji salteado na manteiga com shoyu e cebolinha"],
@@ -523,7 +558,7 @@ const DEFAULTS = [
 ].map(([cat, name, sub, desc], i) => ({ id: 'd' + (i + 1), cat, name, sub, desc, order: i + 1 }));
 
 function persist() {
-  try { localStorage.setItem(KEY, JSON.stringify(cards)); }
+  try { localStorage.setItem(KEY, JSON.stringify(cards)); localStorage.setItem(KEY_CATS, JSON.stringify(cats)); }
   catch (e) { say('Não consegui salvar neste navegador. Use “Salvar backup” para não perder a lista.', true); }
 }
 function loadLocal() {
@@ -533,17 +568,114 @@ function loadLocal() {
   } catch (e) {}
   return DEFAULTS.map(c => ({ ...c }));
 }
+function isColor(v) { return typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v); }
+function cleanCats(list) {
+  const out = [], seen = new Set();
+  (Array.isArray(list) ? list : []).forEach(c => {
+    const name = String((c && c.name) || '').trim().slice(0, 30);
+    if (!name || seen.has(name.toLowerCase())) return;
+    seen.add(name.toLowerCase()); out.push({ name, color: isColor(c.color) ? c.color : '#555555' });
+  });
+  return out;
+}
+function loadCats() {
+  try { const v = JSON.parse(localStorage.getItem(KEY_CATS) || 'null'); const l = cleanCats(v); if (l.length) return l; } catch (e) {}
+  return DEFAULT_CATS.map(c => ({ ...c }));
+}
+function syncCats() {
+  Object.keys(COLORS).forEach(k => delete COLORS[k]);
+  cats.forEach(c => { COLORS[c.name] = c.color; });
+}
+function findCat(name) { return cats.find(c => c.name.toLowerCase() === String(name).trim().toLowerCase()); }
+function ensureCat(name) {
+  name = String(name || '').trim() || 'Sem classificação';
+  const f = findCat(name); if (f) return f.name;
+  cats.push({ name, color: '#555555' }); syncCats(); return name;
+}
 function clean(list) {
   return list.filter(c => c && typeof c.name === 'string' && c.name.trim()).map((c, i) => ({
     id: String(c.id || ('i' + Date.now().toString(36) + i)),
-    cat: COLORS[c.cat] ? c.cat : 'Quentes',
+    cat: ensureCat(c.cat),
     name: String(c.name).trim(), sub: String(c.sub || '').trim(), desc: String(c.desc || '').trim(),
     order: Number(c.order) || (Date.now() + i)
   }));
 }
 
+/* ---------- painel de classificações ---------- */
+const catPanel = document.getElementById('catPanel');
+let ncColor = PRESETS[3];
+function fillCatSelect(keep) {
+  const v = keep || fCat.value; fCat.textContent = '';
+  cats.forEach(c => { const o = document.createElement('option'); o.value = o.textContent = c.name; fCat.appendChild(o); });
+  if (findCat(v)) fCat.value = findCat(v).name;
+}
+function refreshAll(keep) { syncCats(); fillCatSelect(keep); renderFilters(); renderCatList(); drawPreview(); renderGrid(); }
+function renderCatList() {
+  const box = document.getElementById('catList'); box.textContent = '';
+  cats.forEach(cat => {
+    const row = document.createElement('div'); row.className = 'cat-item';
+    const ci = document.createElement('input'); ci.type = 'color'; ci.value = cat.color; ci.title = 'Cor';
+    ci.addEventListener('input', () => { cat.color = ci.value; syncCats(); drawPreview(); });
+    ci.addEventListener('change', () => { cat.color = ci.value; persist(); refreshAll(); });
+    const ni = document.createElement('input'); ni.type = 'text'; ni.value = cat.name; ni.maxLength = 30;
+    ni.addEventListener('change', () => {
+      const nv = ni.value.trim();
+      if (!nv) { ni.value = cat.name; return; }
+      const other = findCat(nv);
+      if (other && other !== cat) { say('Já existe uma classificação “' + other.name + '”.', true); ni.value = cat.name; return; }
+      const old = cat.name; cat.name = nv;
+      cards.forEach(c => { if (c.cat === old) c.cat = nv; });
+      if (curCat === old) curCat = nv;
+      persist(); refreshAll(fCat.value === old ? nv : fCat.value);
+      say('Classificação renomeada para “' + nv + '”.');
+    });
+    const x = document.createElement('button'); x.className = 'x'; x.type = 'button'; x.textContent = 'Excluir';
+    let armed = null;
+    x.addEventListener('click', () => {
+      const used = cards.filter(c => c.cat === cat.name).length;
+      if (used) { say('“' + cat.name + '” tem ' + used + (used === 1 ? ' cartão' : ' cartões') + '. Mude ou exclua esses cartões antes.', true); return; }
+      if (cats.length === 1) { say('Precisa ficar pelo menos uma classificação.', true); return; }
+      if (!armed) {
+        x.textContent = 'Confirmar?'; x.classList.add('armed');
+        armed = setTimeout(() => { armed = null; x.textContent = 'Excluir'; x.classList.remove('armed'); }, 3000);
+        return;
+      }
+      clearTimeout(armed); cats = cats.filter(c => c !== cat); persist(); refreshAll();
+      say('Classificação “' + cat.name + '” excluída.');
+    });
+    row.append(ci, ni, x); box.appendChild(row);
+  });
+}
+function renderSwatches() {
+  const box = document.getElementById('ncSwatches'); box.textContent = '';
+  PRESETS.forEach(colr => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'sw' + (colr === ncColor ? ' on' : '');
+    b.style.background = colr; b.title = colr;
+    b.addEventListener('click', () => { ncColor = colr; renderSwatches(); });
+    box.appendChild(b);
+  });
+  const custom = document.createElement('input'); custom.type = 'color'; custom.value = ncColor; custom.title = 'Outra cor';
+  custom.addEventListener('input', () => { ncColor = custom.value; box.querySelectorAll('.sw').forEach(s => s.classList.remove('on')); });
+  const lab = document.createElement('small'); lab.textContent = 'outra cor';
+  box.append(custom, lab);
+}
+document.getElementById('catToggle').addEventListener('click', () => {
+  catPanel.hidden = !catPanel.hidden;
+  if (!catPanel.hidden) { renderCatList(); renderSwatches(); document.getElementById('ncName').focus(); }
+});
+document.getElementById('catClose').addEventListener('click', () => { catPanel.hidden = true; });
+document.getElementById('ncAdd').addEventListener('click', () => {
+  const inp = document.getElementById('ncName'); const name = inp.value.trim();
+  if (!name) { say('Escreva o nome da classificação.', true); inp.focus(); return; }
+  if (findCat(name)) { say('Já existe a classificação “' + findCat(name).name + '”.', true); return; }
+  cats.push({ name, color: ncColor }); persist(); inp.value = '';
+  refreshAll(name); renderSwatches();
+  say('Classificação “' + name + '” criada e já selecionada no formulário.');
+});
+
 document.getElementById('exportBtn').addEventListener('click', () => {
-  saveBlob(new Blob([JSON.stringify(sorted(), null, 2)], { type: 'application/json' }), 'cartoes_buffet_backup.json');
+  const backup = { versao: 2, categorias: cats, cartoes: sorted() };
+  saveBlob(new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' }), 'cartoes_buffet_backup.json');
   say('Backup salvo. Para usar em outro aparelho, abra o site lá e toque em “Abrir backup”.');
 });
 const importInput = document.getElementById('importInput');
@@ -552,14 +684,20 @@ importInput.addEventListener('change', async () => {
   const f = importInput.files[0]; importInput.value = '';
   if (!f) return;
   try {
-    const list = clean(JSON.parse(await f.text()));
+    const data = JSON.parse(await f.text());
+    const rawCards = Array.isArray(data) ? data : (data && data.cartoes);
+    if (!Array.isArray(rawCards)) throw new Error('formato');
+    if (data && Array.isArray(data.categorias)) { const cl = cleanCats(data.categorias); if (cl.length) { cats = cl; syncCats(); } }
+    const list = clean(rawCards);
     if (!list.length) throw new Error('vazio');
-    cards = list; persist(); renderGrid();
+    cards = list; persist(); refreshAll();
     say('Lista carregada do backup: ' + list.length + ' cartões.');
   } catch (e) { say('Esse arquivo não é um backup de cartões válido.', true); }
 });
 
+cats = loadCats(); syncCats();
 cards = clean(loadLocal()); loaded = true;
+fillCatSelect(); renderFilters();
 drawPreview(); renderGrid();
 say('Preencha o formulário e toque em “Gerar cartão”. Em cada cartão, “Imprimir” mostra a folha A4 com 10 cópias.');
 fontsReady().then(() => { drawPreview(); renderGrid(); });
