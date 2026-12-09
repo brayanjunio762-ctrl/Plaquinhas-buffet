@@ -429,7 +429,9 @@ let cards = [];          // [{id, cat, name, sub, desc, order}]
 let db = null, col = null, loaded = false;
 let editingId = null, flashId = null, curCat = 'Todos';
 
-function sorted() { return cards.slice().sort((a, b) => (a.order || 0) - (b.order || 0)); }
+const collator = new Intl.Collator('pt-BR', { sensitivity: 'base', numeric: true });
+// sempre em ordem alfabética: nome do prato, depois o complemento
+function sorted() { return cards.slice().sort((a, b) => collator.compare(a.name, b.name) || collator.compare(a.sub || '', b.sub || '')); }
 
 /* ---------- formulário ---------- */
 const fCat = document.getElementById('fCat'), fName = document.getElementById('fName');
