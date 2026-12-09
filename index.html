@@ -136,9 +136,10 @@ header h1{font-family:'Crimson Text',serif;font-size:26px;font-weight:600}
 .wrap.hidden{display:none}
 .wrap canvas{width:100%;height:auto;display:block;background:#fff;border-radius:3px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
 .wrap.flash canvas{box-shadow:0 0 0 3px #c9a24a}
-.row{display:flex;gap:6px}
+.row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.row .dl{grid-column:1/-1}
 .dl{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;padding:10px 0;background:#fff;border:1.5px solid var(--text);border-radius:6px;font-weight:700;font-size:12px;letter-spacing:.08em;text-transform:uppercase;cursor:pointer;color:var(--text)}
-.sm{padding:10px 12px;background:#fff;border:1.5px solid var(--line);border-radius:6px;font-weight:700;font-size:11px;letter-spacing:.06em;text-transform:uppercase;cursor:pointer;color:var(--muted)}
+.sm{padding:10px 4px;background:#fff;border:1.5px solid var(--line);border-radius:6px;font-weight:700;font-size:11px;letter-spacing:.06em;text-transform:uppercase;cursor:pointer;color:var(--muted)}
 .sm.danger{border-color:#a0302a;color:#a0302a}
 .dl:disabled{opacity:.5;cursor:wait}
 .empty{grid-column:1/-1;color:var(--muted);font-size:14px;padding:20px 0}
@@ -482,6 +483,15 @@ function startEdit(c) {
   saveBtn.textContent = 'Salvar alterações'; cancelBtn.hidden = false; drawPreview();
   document.getElementById('form').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
+// Duplicar: abre o formulário já preenchido com os dados do cartão, como um cartão NOVO
+function startDuplicate(c) {
+  editingId = null; fCat.value = c.cat; fName.value = c.name; fSub.value = c.sub || ''; fDesc.value = c.desc || '';
+  document.getElementById('formTitle').textContent = 'Duplicar “' + c.name + '”';
+  saveBtn.textContent = 'Gerar cópia'; cancelBtn.hidden = false; drawPreview();
+  say('Cópia de “' + c.name + '” no formulário. Mude o que quiser e toque em “Gerar cópia”.');
+  document.getElementById('form').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  setTimeout(() => { fName.focus(); fName.select(); }, 350);
+}
 
 async function removeCard(c) {
   cards = cards.filter(x => x.id !== c.id); persist(); renderGrid();
@@ -519,7 +529,9 @@ function renderGrid() {
       del.textContent = 'Confirmar?'; del.classList.add('danger');
       armed = setTimeout(() => { armed = null; del.textContent = 'Excluir'; del.classList.remove('danger'); }, 3000);
     });
-    row.append(dl, pdfB, ed, del);
+    const dup = document.createElement('button'); dup.className = 'sm'; dup.textContent = 'Duplicar';
+    dup.addEventListener('click', () => startDuplicate(c));
+    row.append(dl, pdfB, dup, ed, del);
     w.append(cv, row); grid.appendChild(w);
   }
   applyFilter();
