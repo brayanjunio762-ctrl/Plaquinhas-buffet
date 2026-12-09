@@ -102,6 +102,13 @@ header h1{font-family:'Crimson Text',serif;font-size:26px;font-weight:600}
 
 <style>
 .bar{display:flex;gap:8px;padding:18px 24px 4px;flex-wrap:wrap;align-items:center}
+.search{position:relative;flex-basis:100%;margin-bottom:4px}
+.search input{width:100%;padding:12px 40px 12px 40px;border:1.5px solid var(--line);border-radius:24px;background:#fff;font-size:16px;color:var(--text)}
+.search input:focus{outline:none;border-color:var(--text)}
+.search svg{position:absolute;left:14px;top:50%;transform:translateY(-50%);color:var(--muted);pointer-events:none}
+.search .clr{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:32px;height:32px;border:none;border-radius:50%;background:#eee;color:#555;font-size:16px;cursor:pointer}
+.search .clr[hidden]{display:none}
+.noresult{grid-column:1/-1;color:var(--muted);font-size:14px;padding:16px 0}
 .fbtn{padding:7px 16px;border-radius:20px;border:1.5px solid #ccc;background:#fff;font-weight:700;font-size:12px;letter-spacing:.1em;text-transform:uppercase;cursor:pointer;color:var(--text)}
 .fbtn.active{background:var(--text);border-color:var(--text);color:#fff}
 .allrow{margin-left:auto;display:flex;gap:8px}
@@ -110,6 +117,11 @@ header h1{font-family:'Crimson Text',serif;font-size:26px;font-weight:600}
 @media (max-width:640px){.bar{padding:14px 12px 4px}.status{padding:8px 12px}.allrow{margin-left:0;width:100%}.allrow button{flex:1}}
 </style>
 <div class="bar">
+  <div class="search">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+    <input id="q" type="search" placeholder="Pesquisar cartão…" autocomplete="off" enterkeyhint="search">
+    <button class="clr" id="qClear" type="button" aria-label="Limpar pesquisa" hidden>×</button>
+  </div>
   <div id="filters" style="display:contents"></div>
   <div class="allrow">
     <button class="primary" id="allBtn">Imprimir todos</button>
@@ -488,7 +500,7 @@ function renderGrid() {
     grid.appendChild(p); return;
   }
   for (const c of list) {
-    const w = document.createElement('div'); w.className = 'wrap'; w.dataset.cat = c.cat;
+    const w = document.createElement('div'); w.className = 'wrap'; w.dataset.cat = c.cat; w.dataset.id = c.id;
     if (c.id === flashId) w.classList.add('flash');
     const cv = document.createElement('canvas'); paintCanvas(cv, c, 2);
     const row = document.createElement('div'); row.className = 'row';
@@ -517,9 +529,32 @@ function renderGrid() {
     setTimeout(() => { flashId = null; grid.querySelectorAll('.flash').forEach(e => e.classList.remove('flash')); }, 2500);
   }
 }
-function applyFilter() {
-  grid.querySelectorAll('.wrap').forEach(w => w.classList.toggle('hidden', curCat !== 'Todos' && w.dataset.cat !== curCat));
+/* ---------- pesquisa + filtro ---------- */
+const qInput = document.getElementById('q'), qClear = document.getElementById('qClear');
+function norm(t) { return String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); }
+function matches(c) {
+  if (curCat !== 'Todos' && c.cat !== curCat) return false;
+  const terms = norm(qInput.value).split(/\s+/).filter(Boolean);
+  if (!terms.length) return true;
+  const hay = norm([c.name, c.sub, c.desc, c.cat].join(' '));
+  return terms.every(t => hay.includes(t));
 }
+function applyFilter() {
+  let shown = 0;
+  grid.querySelectorAll('.wrap').forEach(w => {
+    const c = cards.find(x => x.id === w.dataset.id);
+    const ok = c ? matches(c) : true; if (ok) shown++;
+    w.classList.toggle('hidden', !ok);
+  });
+  let nr = grid.querySelector('.noresult');
+  if (!shown && cards.length) {
+    if (!nr) { nr = document.createElement('div'); nr.className = 'noresult'; grid.appendChild(nr); }
+    nr.textContent = qInput.value.trim() ? 'Nenhum cartão encontrado para “' + qInput.value.trim() + '”.' : 'Nenhum cartão nesta classificação.';
+  } else if (nr) nr.remove();
+}
+qInput.addEventListener('input', () => { qClear.hidden = !qInput.value; applyFilter(); });
+qInput.addEventListener('keydown', e => { if (e.key === 'Enter') qInput.blur(); });
+qClear.addEventListener('click', () => { qInput.value = ''; qClear.hidden = true; applyFilter(); qInput.focus(); });
 function renderFilters() {
   const box = document.getElementById('filters'); box.textContent = '';
   if (curCat !== 'Todos' && !COLORS[curCat]) curCat = 'Todos';
@@ -530,7 +565,7 @@ function renderFilters() {
     box.appendChild(b);
   });
 }
-function visibleList() { return sorted().filter(c => curCat === 'Todos' || c.cat === curCat); }
+function visibleList() { return sorted().filter(matches); }
 document.getElementById('allBtn').addEventListener('click', async ev => {
   openSheets(visibleList());
 });
