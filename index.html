@@ -615,8 +615,13 @@ function renderCatList() {
   cats.forEach(cat => {
     const row = document.createElement('div'); row.className = 'cat-item';
     const ci = document.createElement('input'); ci.type = 'color'; ci.value = cat.color; ci.title = 'Cor';
-    ci.addEventListener('input', () => { cat.color = ci.value; syncCats(); drawPreview(); });
-    ci.addEventListener('change', () => { cat.color = ci.value; persist(); refreshAll(); });
+    let raf = 0;
+    const applyColor = () => {           // muda a cor de todos os cartões dessa classificação
+      cat.color = ci.value; syncCats(); persist();
+      if (!raf) raf = requestAnimationFrame(() => { raf = 0; drawPreview(); renderGrid(); });
+    };
+    ci.addEventListener('input', applyColor);
+    ci.addEventListener('change', applyColor);
     const ni = document.createElement('input'); ni.type = 'text'; ni.value = cat.name; ni.maxLength = 30;
     ni.addEventListener('change', () => {
       const nv = ni.value.trim();
