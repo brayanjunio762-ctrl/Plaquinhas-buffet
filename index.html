@@ -137,6 +137,24 @@ header h1{font-family:'Crimson Text',serif;font-size:26px;font-weight:600}
 .wrap canvas{width:100%;height:auto;display:block;background:#fff;border-radius:3px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
 .wrap.flash canvas{box-shadow:0 0 0 3px #c9a24a}
 .row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.pick{display:flex;align-items:center;gap:8px;min-height:44px;padding:4px 10px;border:1.5px dashed #cfc8bf;border-radius:6px;background:#fff}
+.pick label{display:flex;align-items:center;gap:8px;flex:1;font-size:13px;font-weight:700;color:var(--muted);cursor:pointer;min-height:36px}
+.pick input[type=checkbox]{width:22px;height:22px;accent-color:var(--text);cursor:pointer}
+.pick .qty{display:none;align-items:center;gap:4px}
+.pick .qty button{width:34px;height:34px;border-radius:6px;border:1.5px solid var(--line);background:#fff;font-size:18px;font-weight:700;cursor:pointer;color:var(--text)}
+.pick .qty input{width:46px;height:34px;text-align:center;border:1.5px solid var(--line);border-radius:6px;font-size:16px;font-weight:700}
+.wrap.sel .pick{border-style:solid;border-color:var(--text);background:#fbf7ef}
+.wrap.sel .pick label{color:var(--text)}
+.wrap.sel .pick .qty{display:flex}
+.wrap.sel canvas{box-shadow:0 0 0 3px var(--text)}
+#selBar{position:fixed;left:0;right:0;bottom:0;z-index:5;background:var(--text);color:#fff;padding:10px 16px calc(10px + env(safe-area-inset-bottom));display:none;gap:8px;align-items:center;flex-wrap:wrap;box-shadow:0 -4px 16px rgba(0,0,0,.2)}
+#selBar.on{display:flex}
+#selBar .info{flex:1;min-width:150px;font-size:14px;line-height:1.3}
+#selBar .info b{font-size:15px}
+#selBar button{padding:11px 16px;border-radius:6px;border:1.5px solid #fff;background:transparent;color:#fff;font-weight:700;font-size:13px;letter-spacing:.06em;text-transform:uppercase;cursor:pointer}
+#selBar .go{background:#fff;color:var(--text)}
+body.has-sel{padding-bottom:120px}
+body.sheet-open{padding-bottom:0!important}
 .row .dl{grid-column:1/-1}
 .dl{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;padding:10px 0;background:#fff;border:1.5px solid var(--text);border-radius:6px;font-weight:700;font-size:12px;letter-spacing:.08em;text-transform:uppercase;cursor:pointer;color:var(--text)}
 .sm{padding:10px 4px;background:#fff;border:1.5px solid var(--line);border-radius:6px;font-weight:700;font-size:11px;letter-spacing:.06em;text-transform:uppercase;cursor:pointer;color:var(--muted)}
@@ -198,6 +216,11 @@ body.sheet-open #sheetView{display:block}
   <button class="ghost" id="importBtn">Abrir backup</button>
   <input type="file" id="importInput" accept=".json,application/json" hidden>
 </footer>
+<div id="selBar" role="region" aria-label="Seleção para imprimir">
+  <div class="info" id="selInfo"></div>
+  <button id="selClear" type="button">Limpar</button>
+  <button class="go" id="selPrint" type="button">Imprimir seleção</button>
+</div>
 <div id="sheetView">
   <div class="sv-bar">
     <button id="svBack">‹ Voltar</button>
@@ -370,13 +393,13 @@ function cardNode(c, L, x, y) {
 // cada folha = lista de 10 (ou menos) cartões
 function buildSheets(list, mode) {
   const sheets = [];
-  if (mode === '1') { for (let i = 0; i < list.length; i += 10) sheets.push(list.slice(i, i + 10)); }
+  if (svSel || mode === '1') { for (let i = 0; i < list.length; i += 10) sheets.push(list.slice(i, i + 10)); }
   else if (list.length === 1) sheets.push(Array(svQty).fill(list[0]));
   else list.forEach(c => sheets.push(Array(10).fill(c)));
   return sheets;
 }
 const svPages = document.getElementById('svPages');
-let svList = [], svMode = '10', svScroll = 0, svQty = 10;
+let svList = [], svMode = '10', svScroll = 0, svQty = 10, svSel = false;
 function fitSheets() {
   const w = Math.min(window.innerWidth - 24, PW), s = w / PW;
   svPages.querySelectorAll('.sv-slot').forEach(slot => {
@@ -396,16 +419,18 @@ function renderSheets() {
     slot.appendChild(sh); svPages.appendChild(slot);
   }
   const n = svPages.children.length;
-  document.getElementById('svTitle').textContent = svList.length === 1
+  document.getElementById('svTitle').textContent = svSel
+    ? 'Seleção · ' + svList.length + (svList.length === 1 ? ' cartão · ' : ' cartões · ') + n + (n === 1 ? ' folha' : ' folhas')
+    : svList.length === 1
     ? svList[0].name + ' · ' + svQty + (svQty === 1 ? ' cartão' : ' cartões')
     : svList.length + ' cartões · ' + n + (n === 1 ? ' folha' : ' folhas');
   fitSheets();
 }
-function openSheets(list) {
+function openSheets(list, selection = false) {
   if (!list.length) { say('Nenhum cartão para imprimir.', true); return; }
-  svList = list;
-  document.getElementById('svMode').hidden = list.length < 2;
-  document.getElementById('svQty').hidden = list.length !== 1;
+  svList = list; svSel = selection;
+  document.getElementById('svMode').hidden = selection || list.length < 2;
+  document.getElementById('svQty').hidden = selection || list.length !== 1;
   setQty(10, false);
   svScroll = window.scrollY;
   document.body.classList.add('sheet-open');
@@ -493,8 +518,53 @@ function startDuplicate(c) {
   setTimeout(() => { fName.focus(); fName.select(); }, 350);
 }
 
+/* ---------- seleção para imprimir cartões diferentes na mesma folha ---------- */
+const selected = new Map();   // id do cartão -> quantidade
+function pickBox(c, w) {
+  const box = el('div', 'pick');
+  const lab = el('label'); const cb = document.createElement('input'); cb.type = 'checkbox';
+  lab.append(cb, el('span', null, 'Selecionar para imprimir'));
+  const q = el('div', 'qty');
+  const minus = el('button', null, '−'); minus.type = 'button'; minus.setAttribute('aria-label', 'Menos');
+  const num = document.createElement('input'); num.type = 'number'; num.min = 1; num.max = 200; num.inputMode = 'numeric'; num.setAttribute('aria-label', 'Quantidade');
+  const plus = el('button', null, '+'); plus.type = 'button'; plus.setAttribute('aria-label', 'Mais');
+  q.append(minus, num, plus); box.append(lab, q);
+  const sync = () => {
+    const on = selected.has(c.id);
+    cb.checked = on; w.classList.toggle('sel', on);
+    num.value = on ? selected.get(c.id) : 1;
+    lab.lastChild.textContent = on ? 'Quantidade' : 'Selecionar para imprimir';
+    updateSelBar();
+  };
+  const setN = n => { n = Math.max(1, Math.min(200, Math.round(Number(n) || 1))); selected.set(c.id, n); sync(); };
+  cb.addEventListener('change', () => { if (cb.checked) selected.set(c.id, 1); else selected.delete(c.id); sync(); });
+  minus.addEventListener('click', () => { const n = (selected.get(c.id) || 1) - 1; if (n < 1) { selected.delete(c.id); sync(); } else setN(n); });
+  plus.addEventListener('click', () => setN((selected.get(c.id) || 0) + 1));
+  num.addEventListener('change', () => setN(num.value));
+  sync();
+  return box;
+}
+function selectionList() {
+  const out = [];
+  sorted().forEach(c => { const n = selected.get(c.id); if (n) for (let i = 0; i < n; i++) out.push(c); });
+  return out;
+}
+function updateSelBar() {
+  for (const id of [...selected.keys()]) if (!cards.some(c => c.id === id)) selected.delete(id);
+  const types = selected.size, total = [...selected.values()].reduce((a, b) => a + b, 0);
+  const bar = document.getElementById('selBar');
+  bar.classList.toggle('on', types > 0); document.body.classList.toggle('has-sel', types > 0);
+  if (!types) return;
+  const pages = Math.ceil(total / 10), info = document.getElementById('selInfo');
+  info.textContent = '';
+  info.append(el('b', null, total + (total === 1 ? ' cartão' : ' cartões')), document.createElement('br'),
+    document.createTextNode(types + (types === 1 ? ' tipo · ' : ' tipos · ') + pages + (pages === 1 ? ' folha A4' : ' folhas A4')));
+}
+document.getElementById('selPrint').addEventListener('click', () => openSheets(selectionList(), true));
+document.getElementById('selClear').addEventListener('click', () => { selected.clear(); renderGrid(); updateSelBar(); });
+
 async function removeCard(c) {
-  cards = cards.filter(x => x.id !== c.id); persist(); renderGrid();
+  cards = cards.filter(x => x.id !== c.id); selected.delete(c.id); persist(); renderGrid(); updateSelBar();
   if (editingId === c.id) resetForm();
   say('Cartão “' + c.name + '” excluído.');
 }
@@ -532,7 +602,7 @@ function renderGrid() {
     const dup = document.createElement('button'); dup.className = 'sm'; dup.textContent = 'Duplicar';
     dup.addEventListener('click', () => startDuplicate(c));
     row.append(dl, pdfB, dup, ed, del);
-    w.append(cv, row); grid.appendChild(w);
+    w.append(cv, row, pickBox(c, w)); grid.appendChild(w);
   }
   applyFilter();
   if (flashId) {
